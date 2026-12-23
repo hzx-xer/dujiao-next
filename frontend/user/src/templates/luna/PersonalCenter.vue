@@ -139,6 +139,30 @@
             </div>
           </div>
 
+          <section v-if="exclusivePriceItems.length" class="luna-panel p-[22px]">
+            <div class="flex items-center justify-between gap-3">
+              <h3 class="text-lg font-bold">{{ t('personalCenter.exclusivePrice.title') }}</h3>
+              <span v-if="hasMoreExclusivePrices" class="text-xs text-muted-foreground">{{ t('personalCenter.exclusivePrice.total', { n: exclusivePriceItems.length }) }}</span>
+            </div>
+            <p class="mt-1.5 text-[13px] text-muted-foreground">{{ t('personalCenter.exclusivePrice.hint') }}</p>
+            <ul class="mt-2 divide-y">
+              <li v-for="item in visibleExclusivePriceItems" :key="item.key" class="flex items-center justify-between gap-3 py-3">
+                <div class="min-w-0 text-sm font-semibold">
+                  <RouterLink v-if="item.to" :to="item.to" class="block truncate hover:text-primary hover:underline">{{ item.title }}</RouterLink>
+                  <span v-else class="block truncate text-muted-foreground">{{ item.title }}</span>
+                  <p v-if="item.skuText" class="mt-0.5 truncate text-xs font-normal text-muted-foreground">{{ item.skuText }}</p>
+                  <p v-if="item.unavailable" class="mt-0.5 text-xs text-muted-foreground">{{ t('personalCenter.exclusivePrice.unavailable') }}</p>
+                </div>
+                <span class="shrink-0 font-bold tabular-nums text-primary">{{ item.priceText }}</span>
+              </li>
+            </ul>
+            <div v-if="hasMoreExclusivePrices" class="text-center">
+              <Button variant="ghost" size="sm" class="rounded-full" :aria-expanded="exclusivePriceExpanded" @click="toggleExclusivePrices">
+                {{ exclusivePriceExpanded ? t('personalCenter.exclusivePrice.collapse') : t('personalCenter.exclusivePrice.showAll', { n: exclusivePriceItems.length }) }}
+              </Button>
+            </div>
+          </section>
+
           <!-- 最近订单 -->
           <div class="luna-panel p-[22px]">
             <div class="mb-4 flex items-center justify-between gap-3.5">
@@ -211,6 +235,7 @@ const props = withDefaults(defineProps<{ section?: PersonalSection }>(), {
 const {
   userProfileStore, canAccessResellerConsole, visibleSectionItems, currentSection, globalAlert,
   displayInitial, switchSection, statusLabel, statusVariant, formatMoney, formatDate,
+  exclusivePriceItems, visibleExclusivePriceItems, hasMoreExclusivePrices, exclusivePriceExpanded, toggleExclusivePrices,
   emailVerifiedLabel, emailVerifiedVariant, discountText, isImagePath, levelName,
 } = usePersonalCenter(() => props.section)
 </script>

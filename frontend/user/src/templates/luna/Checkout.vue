@@ -296,7 +296,7 @@ const {
   requiresOnlineChannel, paymentChannels, selectedChannelId, isChannelDisabledForAmount, channelAmountLimitHint,
   handleSelectChannel,
   submitting, canSubmit, handleSubmit,
-} = useCheckout()
+} = useCheckout({ selectFirstWhenUnset: true })
 
 // 字符串模板 ref，逻辑在 composable 内，显式标记避免 noUnusedLocals 误报。
 void guestImageCaptchaRef
@@ -389,17 +389,6 @@ const onSelectChannelId = (id: number) => {
   const channel = paymentChannels.value.find((c: any) => Number(c.id) === id)
   if (channel) handleSelectChannel(channel)
 }
-
-// 还没选渠道时默认选中第一个可用的，少点一下
-watch(
-  () => [paymentChannels.value, selectedChannelId.value, requiresOnlineChannel.value] as const,
-  () => {
-    if (selectedChannelId.value || !requiresOnlineChannel.value) return
-    const first = paymentChannels.value.find((channel: any) => !isChannelDisabledForAmount(channel))
-    if (first) handleSelectChannel(first)
-  },
-  { immediate: true, deep: true },
-)
 
 // ==================== 窄屏底部提交条 ====================
 const summaryRef = ref<HTMLElement | null>(null)

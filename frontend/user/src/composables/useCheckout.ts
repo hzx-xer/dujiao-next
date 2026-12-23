@@ -6,11 +6,13 @@ import { useBuyNowStore } from '../stores/buyNow'
 import { useAppStore } from '../stores/app'
 import { useUserAuthStore } from '../stores/userAuth'
 import { guestOrderAPI, userOrderAPI, walletAPI, type CaptchaPayload } from '../api'
+import { resolveCheckoutChannel } from '../utils/checkoutChannel'
 import { debounceAsync } from '../utils/debounce'
 import { type PageAlert } from '../utils/alerts'
 import { amountToCents, basisPointsToPercent, centsToAmount, parseInteger, rateToBasisPoints } from '../utils/money'
 import { buildSkuDisplayText, normalizeSkuId } from '../utils/sku'
 import { refreshCartStockSnapshots, cartItemPurchaseLimit as itemPurchaseLimit, cartItemPurchaseMin as itemPurchaseMin } from '../utils/cartStock'
+import { resolveAutoStockLimit } from '../utils/publicStock'
 import { getImageUrl } from '../utils/image'
 import { getAffiliateCode, getAffiliateVisitorKey } from '../utils/affiliate'
 import { saveGuestOrderAuth } from '../utils/guestOrderAuth'
@@ -39,11 +41,8 @@ interface ManualFormProduct {
   skuCount: number
 }
 
-/**
- * 结算页共享逻辑（classic + vault 双模板共用）。
- * 完整保留原 views/Checkout.vue 的行为，仅抽离为 composable。
- */
-export function useCheckout() {
+/** 未配置站点默认渠道时，由模板决定是否预选第一个可用渠道。 */
+export function useCheckout(options: { selectFirstWhenUnset?: boolean } = {}) {
   const router = useRouter()
   const route = useRoute()
   const cartStore = useCartStore()
@@ -80,6 +79,8 @@ export function useCheckout() {
 
   // Payment state
   const selectedChannelId = ref<number | null>(null)
+  // Once the buyer chooses, never silently substitute a different channel.
+  const manuallySelected = ref(false)
   const useBalance = ref(false)
   const walletLoading = ref(false)
   const walletBalance = ref('0')
@@ -209,6 +210,7 @@ export function useCheckout() {
 
   const handleSelectChannel = (channel?: any) => {
     if (!channel || isChannelDisabledForAmount(channel)) return
+    manuallySelected.value = true
     selectedChannelId.value = Number(channel.id) || null
   }
 
@@ -782,6 +784,7 @@ export function useCheckout() {
       } else {
         orderPaymentChannels.value = []
       }
+      return requestId
     } catch (err: any) {
       if (requestId !== previewRequestId.value) return
       preview.value = null
@@ -800,7 +803,14 @@ export function useCheckout() {
   const loadPreviewNow = async () => {
     debouncedLoadPreview.cancel()
     debouncedLoadOrderPaymentChannels.cancel()
-    await loadPreview()
+    const requestId = await loadPreview()
+    if (!requestId || !preview.value) return false
+    // 登录用户的可用渠道由订单接口决定。最后一次预览必须等它返回，不能沿用刷新前的列表。
+    if (userAuthStore.isAuthenticated && requiresOnlineChannel.value) {
+      debouncedLoadOrderPaymentChannels.cancel()
+      await loadOrderPaymentChannels()
+    }
+    return requestId === previewRequestId.value
   }
 
   // 订单建好后要等离开结算页才清空来源：页面淡出期间仍在渲染，提前清空会闪一下「购物车为空」。
@@ -817,11 +827,26 @@ export function useCheckout() {
       return
     }
 
+    // 最终预览可能改变应付金额，使渠道失效或切换。不能用买家尚未确认的新选择下单。
+    const confirmedChannel = selectedChannelId.value
+    const confirmedOnlineCents = expectedOnlinePayCents.value
+    const confirmedWalletCents = expectedWalletPaidCents.value
+    const confirmedCurrency = previewCurrency.value
     submitting.value = true
     try {
-      await loadPreviewNow()
-      if (previewError.value) {
-        error.value = previewError.value
+      const previewReady = await loadPreviewNow()
+      if (!previewReady || previewError.value || submitBlockedReason.value) {
+        error.value = previewError.value || submitBlockedReason.value || t('checkout.previewFailed')
+        blockedErrorMessage.value = submitBlockedReason.value
+        return
+      }
+      if (
+        selectedChannelId.value !== confirmedChannel ||
+        expectedOnlinePayCents.value !== confirmedOnlineCents ||
+        expectedWalletPaidCents.value !== confirmedWalletCents ||
+        previewCurrency.value !== confirmedCurrency
+      ) {
+        error.value = t('checkout.errors.paymentChanged')
         return
       }
 
@@ -913,15 +938,22 @@ export function useCheckout() {
   )
 
   watch(
-    () => [paymentChannels.value, expectedOnlinePayCents.value, requiresOnlineChannel.value],
+    () => [
+      paymentChannels.value, expectedOnlinePayCents.value, requiresOnlineChannel.value,
+      walletOnlyPayment.value, appStore.config?.default_payment_channel_id,
+    ],
     () => {
-      if (!selectedChannelId.value) return
-      const selected = paymentChannels.value.find((item: any) => Number(item?.id) === Number(selectedChannelId.value))
-      if (!selected || isChannelDisabledForAmount(selected)) {
-        selectedChannelId.value = null
-      }
+      selectedChannelId.value = resolveCheckoutChannel({
+        channels: paymentChannels.value,
+        current: selectedChannelId.value,
+        manual: manuallySelected.value,
+        defaultId: appStore.config?.default_payment_channel_id,
+        selectFirstWhenUnset: options.selectFirstWhenUnset,
+        online: requiresOnlineChannel.value && !walletOnlyPayment.value && expectedOnlinePayCents.value > 0,
+        disabled: isChannelDisabledForAmount,
+      })
     },
-    { deep: true }
+    { deep: true, immediate: true }
   )
 
   const loadWalletBalance = async () => {
@@ -1036,12 +1068,6 @@ export function useCheckout() {
     return originalCents !== null && payableCents !== null && originalCents > payableCents
   }
 
-  const normalizeStockNumber = (value: unknown) => {
-    const numberValue = Number(value)
-    if (!Number.isFinite(numberValue)) return 0
-    return Math.max(Math.floor(numberValue), 0)
-  }
-
   const normalizeManualStockTotal = (value: unknown) => {
     const numberValue = Number(value)
     if (!Number.isFinite(numberValue)) return 0
@@ -1076,7 +1102,7 @@ export function useCheckout() {
       return Math.max(upstreamStock, 0)
     }
     if (item.fulfillmentType === 'auto') {
-      return normalizeStockNumber(item.skuAutoStockAvailable)
+      return resolveAutoStockLimit(item.skuAutoStockAvailable)
     }
     const total = normalizeManualStockTotal(item.skuManualStockTotal)
     if (total === -1) return null

@@ -21,8 +21,8 @@
       <h3 class="line-clamp-2 break-words text-sm font-medium leading-snug text-foreground">{{ title }}</h3>
       <!-- 窄屏价格放到标题下方，右侧只留购买按钮，给标题腾出宽度 -->
       <div class="mt-1 flex flex-wrap items-baseline gap-x-1.5 sm:hidden">
-        <template v-if="promo">
-          <span class="text-[15px] font-bold tabular-nums text-destructive">{{ formatPrice(getPromotionPriceAmount(product), siteCurrency) }}</span>
+        <template v-if="discountPrice !== null">
+          <span class="text-[15px] font-bold tabular-nums text-destructive">{{ formatPrice(discountPrice, siteCurrency) }}</span>
           <span class="text-[11px] tabular-nums text-muted-foreground line-through">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
         </template>
         <span v-else class="text-[15px] font-bold tabular-nums text-primary">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
@@ -42,8 +42,8 @@
     </div>
 
     <div class="hidden flex-none text-right sm:block">
-      <template v-if="promo">
-        <span class="block text-[15px] font-bold tabular-nums text-destructive sm:text-base">{{ formatPrice(getPromotionPriceAmount(product), siteCurrency) }}</span>
+      <template v-if="discountPrice !== null">
+        <span class="block text-[15px] font-bold tabular-nums text-destructive sm:text-base">{{ formatPrice(discountPrice, siteCurrency) }}</span>
         <span class="block text-[11px] tabular-nums text-muted-foreground line-through">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
       </template>
       <span v-else class="block text-[15px] font-bold tabular-nums text-primary sm:text-base">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
@@ -84,8 +84,8 @@
       <!-- 价格 + 购买：窄屏压到卡片底部，购买是通栏按钮；sm 起价格回到标题下方，按钮改用右侧文字版 -->
       <div class="order-last mt-auto sm:order-none sm:mt-0">
         <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-          <template v-if="promo">
-            <span class="text-[15px] font-bold tabular-nums text-destructive sm:text-base">{{ formatPrice(getPromotionPriceAmount(product), siteCurrency) }}</span>
+          <template v-if="discountPrice !== null">
+            <span class="text-[15px] font-bold tabular-nums text-destructive sm:text-base">{{ formatPrice(discountPrice, siteCurrency) }}</span>
             <span class="text-xs tabular-nums text-muted-foreground line-through">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
           </template>
           <span v-else class="text-[15px] font-bold tabular-nums text-primary sm:text-base">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
@@ -138,13 +138,16 @@ const props = withDefaults(defineProps<{ product: any; categoryLabel?: string; s
 const { t } = useI18n()
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const {
-  getStockStatusLabel, getFulfillmentTypeLabel,
+  getStockStatusLabel, getFulfillmentTypeLabel, getCardExclusivePrice,
   isSoldOut, hasPromotionPrice, getPromotionPriceAmount, hasWholesalePrices, hasPromotionRules,
 } = useProductLabels()
 
 const title = computed(() => getLocalizedText(props.product?.title))
 const soldOut = computed(() => isSoldOut(props.product))
-const promo = computed(() => hasPromotionPrice(props.product))
+const exclusivePrice = computed(() => getCardExclusivePrice(props.product))
+const discountPrice = computed(() => exclusivePrice.value ?? (
+  hasPromotionPrice(props.product) ? getPromotionPriceAmount(props.product) : null
+))
 
 const imageErrored = ref(false)
 const productImage = computed(() => getFirstImageUrl(props.product?.images))
@@ -170,9 +173,10 @@ const stockPill = computed<{ tone: string; icon: Component; label: string }>(() 
   return { tone: 'bg-primary/10 text-primary', icon: CircleCheck, label: getStockStatusLabel(props.product) }
 })
 
-// 价签徽章：促销 / 批发 / 活动（择一，对齐 classic 优先级）
+// 价签只显示与当前最优价匹配的一项。
 const priceSignal = computed<{ tone: string; label: string } | null>(() => {
-  if (promo.value) return { tone: 'bg-destructive/10 text-destructive', label: t('products.promotionTag') }
+  if (exclusivePrice.value !== null) return { tone: 'bg-warning/15 text-warning', label: t('products.memberPriceTag') }
+  if (discountPrice.value !== null) return { tone: 'bg-destructive/10 text-destructive', label: t('products.promotionTag') }
   if (hasWholesalePrices(props.product)) return { tone: 'bg-destructive/10 text-destructive', label: t('products.wholesaleTag') }
   if (hasPromotionRules(props.product)) return { tone: 'bg-destructive/10 text-destructive', label: t('products.promotionBadge') }
   return null

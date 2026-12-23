@@ -422,6 +422,39 @@ func (r *Store) ListChildren(parentID uint) ([]orderdomain.Order, error) {
 	return orders, nil
 }
 
+var adminOrderLikeEscaper = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
+
+// applyAdminOrderContains 按字面值匹配片段，避免邮箱中的 % 和 _ 被当成通配符。
+func applyAdminOrderContains(query *gorm.DB, column, keyword string) *gorm.DB {
+	keyword = strings.TrimSpace(keyword)
+	if keyword == "" {
+		return query
+	}
+	condition, _ := gormutil.BuildLocalizedLikeCondition(query, []string{column}, nil)
+	return query.Where(condition+" ESCAPE '!'", "%"+adminOrderLikeEscaper.Replace(keyword)+"%")
+}
+
+// SuccessfulPaymentCounts 以一次分组查询复核主单的渠道收款，避免逐单加载支付详情。
+func (r *Store) SuccessfulPaymentCounts(ids []uint) (map[uint]int64, error) {
+	counts := make(map[uint]int64)
+	if len(ids) == 0 {
+		return counts, nil
+	}
+	var rows []struct {
+		OrderID uint
+		Total   int64
+	}
+	if err := r.db.Table("payments").Select("order_id, COUNT(*) AS total").
+		Where("order_id IN ? AND status = ? AND deleted_at IS NULL", ids, constants.PaymentStatusSuccess).
+		Group("order_id").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		counts[row.OrderID] = row.Total
+	}
+	return counts, nil
+}
+
 // ListAdmin 管理端订单列表
 func (r *Store) ListAdmin(filter ordercontract.ListFilter) ([]orderdomain.Order, int64, error) {
 	var orders []orderdomain.Order
@@ -454,12 +487,8 @@ func (r *Store) ListAdmin(filter ordercontract.ListFilter) ([]orderdomain.Order,
 	if filter.Status != "" {
 		query = query.Where("status = ?", filter.Status)
 	}
-	if filter.OrderNo != "" {
-		query = query.Where("order_no = ?", filter.OrderNo)
-	}
-	if filter.GuestEmail != "" {
-		query = query.Where("guest_email = ?", filter.GuestEmail)
-	}
+	query = applyAdminOrderContains(query, "orders.order_no", filter.OrderNo)
+	query = applyAdminOrderContains(query, "orders.guest_email", filter.GuestEmail)
 	if keyword := strings.TrimSpace(filter.ProductKeyword); keyword != "" {
 		like := "%" + keyword + "%"
 		cond1, argCount1 := gormutil.BuildLocalizedLikeCondition(r.db, nil, []string{"oi.title_json"})

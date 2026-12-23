@@ -173,7 +173,7 @@
               >
                 <span class="w-full break-words leading-snug">{{ skuDisplayText(sku) }}</span>
                 <span class="flex w-full flex-wrap items-baseline gap-x-1.5 text-xs">
-                  <span class="font-bold tabular-nums" :class="hasSkuPromotionPrice(sku) ? 'text-destructive' : (normalizeSkuId(sku.id) === selectedSkuId ? 'text-primary' : 'text-foreground')">{{ formatPrice(hasSkuPromotionPrice(sku) ? getSkuPromotionPriceAmount(sku) : sku.price_amount, siteCurrency) }}</span>
+                  <span class="font-bold tabular-nums" :class="hasSkuPromotionPrice(sku) ? 'text-destructive' : (normalizeSkuId(sku.id) === selectedSkuId ? 'text-primary' : 'text-foreground')">{{ formatPrice(skuDisplayPrice(sku), siteCurrency) }}</span>
                   <!-- 库存不限时不再每个按钮重复「库存不限」 -->
                   <span v-if="sku.stock_status !== 'unlimited'" class="font-medium" :class="normalizeSkuId(sku.id) === selectedSkuId ? 'text-primary/80' : 'text-muted-foreground'">{{ skuStockText(sku) }}</span>
                 </span>
@@ -215,6 +215,13 @@
               <Button class="luna-gradient h-12 flex-1 rounded-full text-[17px] font-bold" :disabled="!canPurchase" @click="buyNow"><Zap /> {{ t('productDetail.buyNow') }}</Button>
               <Button variant="outline" class="h-12 rounded-full text-[17px] font-bold" :disabled="!canPurchase" @click="addToCart"><ShoppingCart /> {{ t('productDetail.addToCart') }}</Button>
             </template>
+          </div>
+
+          <div v-if="canShareAffiliateLink" class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <Button type="button" variant="ghost" size="sm" class="rounded-full text-primary" @click="copyAffiliateLink">
+              <Link2 class="h-4 w-4" /> {{ t('productDetail.copyAffiliateLink') }}
+            </Button>
+            <span v-if="affiliateRateHint" class="text-[13px] font-medium text-muted-foreground" aria-live="polite">{{ affiliateRateHint }}</span>
           </div>
 
           <!-- 交付说明：自动发卡与人工处理分开说，避免人工商品也写「兑换码即时送达」 -->
@@ -304,13 +311,14 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  AlertCircle, ArrowLeft, ChevronRight, ClipboardList, FileText, Headphones, Lock, Minus, Package, Pencil, Plus,
+  AlertCircle, ArrowLeft, ChevronRight, ClipboardList, FileText, Headphones, Link2, Lock, Minus, Package, Pencil, Plus,
   RotateCw, ShoppingCart, Tag, TicketCheck, UserPlus, Zap,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { processHtmlForDisplay } from '../../utils/content'
 import { getImageUrl } from '../../utils/image'
 import { useProductDetail } from '../../composables/useProductDetail'
+import { useAffiliateProductLink } from '../../composables/useAffiliateProductLink'
 import LunaProductMobileBar from './components/LunaProductMobileBar.vue'
 
 const { t } = useI18n()
@@ -351,7 +359,7 @@ const {
   formatPromotionRule, formatWholesaleTier, formatRelatedPostDate, normalizeSkuId,
   loading, product, relatedPosts, currentImage, selectedSkuId, quantity, purchaseWarning,
   activeSkus, selectedSku,
-  selectedSkuMemberPrice, hasMemberPrice,
+  selectedSkuMemberPrice, hasMemberPrice, getMemberPriceForSku,
   hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
   selectedSkuWholesaleRules,
   selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
@@ -367,6 +375,19 @@ const {
   mobileBarShowSkuPrice, mobileBarSkuPriceDisplay,
   mobileBarShowProductPromotionPrice, mobileBarProductPromotionPriceDisplay, mobileBarProductPriceDisplay,
 } = useProductDetail({ onLoaded: () => setupMobileBarObserver() })
+
+const { canShareAffiliateLink, copyAffiliateLink, affiliateRateHint } = useAffiliateProductLink(
+  computed(() => String(product.value?.slug || '')),
+  { productId: () => Number(product.value?.id || 0), skuId: () => selectedSkuId.value },
+)
+
+// 规格按钮与主价共用专属价/会员价计算，已选规格还要反映当前数量命中的批发价。
+const skuDisplayPrice = (sku: any) => {
+  const id = normalizeSkuId(sku.id)
+  if (id === selectedSkuId.value && hasSelectedSkuWholesalePrice.value) return selectedSkuWholesaleFinalPrice.value
+  const base = hasSkuPromotionPrice(sku) ? getSkuPromotionPriceAmount(sku) : sku.price_amount
+  return getMemberPriceForSku(id, base) ?? base
+}
 
 const stockPillTone = computed(() => {
   const variant = getStockBadgeVariant(product.value?.stock_status)

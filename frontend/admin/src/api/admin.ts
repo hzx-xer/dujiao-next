@@ -3,6 +3,7 @@ import type {
   AdminCategory,
   AdminProduct,
   AdminFulfillment,
+  OrderDeletionTarget,
   AdminCardSecret,
   AdminCoupon,
   AdminMemberLevel,
@@ -458,6 +459,8 @@ export const adminAPI = {
   getDashboardInventoryAlerts: () => api.get('/admin/dashboard/inventory-alerts'),
   updatePassword: (data: { old_password: string; new_password: string }) => api.put('/admin/password', data),
   getOrders: (params?: Record<string, unknown>) => api.get('/admin/orders', { params }),
+  batchDeleteOrders: (orders: OrderDeletionTarget[], confirmation: string) =>
+    api.post('/admin/orders/batch-delete', { orders, confirmation }),
   getOrder: (id: number) => api.get(`/admin/orders/${id}`),
   updateOrderStatus: (id: number, data: { status: string }) => api.patch(`/admin/orders/${id}`, data),
   createFulfillment: (data: Partial<AdminFulfillment>) => api.post('/admin/fulfillments', data),
@@ -467,6 +470,8 @@ export const adminAPI = {
   exportPayments: (params?: Record<string, unknown>) => api.get('/admin/payments/export', { params, blob: true }),
   createPaymentChannel: (data: Partial<AdminPaymentChannel>) => api.post('/admin/payment-channels', data),
   getPaymentChannels: (params?: Record<string, unknown>) => api.get('/admin/payment-channels', { params }),
+  getCheckoutDefault: () => api.get('/admin/payment-channels/checkout-default'),
+  setCheckoutDefault: (id: number) => api.put('/admin/payment-channels/checkout-default', { default_payment_channel_id: id }),
   getPaymentChannel: (id: number) => api.get(`/admin/payment-channels/${id}`),
   testWechatPayPublicKey: (id: number) => api.post(`/admin/payment-channels/${id}/wechatpay-public-key-test`, {}),
   updatePaymentChannel: (id: number, data: Partial<AdminPaymentChannel>) => api.put(`/admin/payment-channels/${id}`, data),
@@ -512,8 +517,8 @@ export const adminAPI = {
     api.get('/admin/resellers/withdraws', { params }),
   rejectResellerWithdraw: (id: number, data: { reason?: string }) =>
     api.post(`/admin/resellers/withdraws/${id}/reject`, data),
-  payResellerWithdraw: (id: number) =>
-    api.post(`/admin/resellers/withdraws/${id}/pay`, {}),
+  payResellerWithdraw: (id: number, data?: { fee_amount?: string }) =>
+    api.post(`/admin/resellers/withdraws/${id}/pay`, data ?? {}),
   getResellerProfiles: (params?: Record<string, unknown>) =>
     api.get('/admin/resellers/profiles', { params }),
   getResellerProfile: (id: number) =>
@@ -606,7 +611,7 @@ export const adminAPI = {
   batchUpsertMemberLevelPrices: (data: { prices: Partial<AdminMemberLevelPrice>[] }) => api.post('/admin/member-level-prices/batch', data),
   deleteMemberLevelPrice: (id: number) => api.delete(`/admin/member-level-prices/${id}`),
   getUserProductPrices: (params: { user_id: number; page?: number; page_size?: number }) => api.get('/admin/member-user-prices', { params }),
-  batchUpsertUserProductPrices: (data: { prices: { user_id: number; product_id: number; sku_id: number; price_amount: number }[] }) =>
+  batchUpsertUserProductPrices: (data: { prices: { user_id: number; product_id: number; sku_id: number; price_amount: number; discount_rate?: number }[] }) =>
     api.post('/admin/member-user-prices/batch', data),
   deleteUserProductPrice: (id: number) => api.delete(`/admin/member-user-prices/${id}`),
   setUserMemberLevel: (userId: number, memberLevelId: number) => api.put(`/admin/users/${userId}/member-level`, { member_level_id: memberLevelId }),

@@ -27,7 +27,7 @@ func (r staticOrderReader) GetByID(uint) (*orderdomain.Order, error) { return r.
 type staticProductReader struct{}
 
 func (staticProductReader) ListByIDs([]uint) ([]productdomain.Product, error) {
-	return []productdomain.Product{{ID: 1, IsAffiliateEnabled: true}}, nil
+	return []productdomain.Product{{ID: 1}}, nil
 }
 
 // 佣金重试任务晚于退款执行时，退款流程已找不到佣金可冲销，重试不能再生成佣金。
@@ -41,7 +41,7 @@ func TestHandleOrderPaidSkipsRefundedOrder(t *testing.T) {
 	} {
 		t.Run(tc.status, func(t *testing.T) {
 			_, db, _ := setupAffiliateServiceTest(t)
-			if err := db.AutoMigrate(&affiliatedomain.Commission{}); err != nil {
+			if err := db.AutoMigrate(&orderdomain.Order{}, &affiliatedomain.Commission{}); err != nil {
 				t.Fatalf("migrate commission: %v", err)
 			}
 			promoter := createAffiliateTestUser(t, db, "promoter@example.com")
@@ -51,12 +51,15 @@ func TestHandleOrderPaidSkipsRefundedOrder(t *testing.T) {
 				ID: 10, UserID: promoter.ID + 1, Status: tc.status, AffiliateProfileID: &profile.ID,
 				Items: []orderdomain.OrderItem{{ProductID: 1, TotalPrice: money.FromDecimal(decimal.NewFromInt(100))}},
 			}
+			if err := db.Omit("Items").Create(order).Error; err != nil {
+				t.Fatalf("seed order: %v", err)
+			}
 			store := affiliategormstore.New(db)
 			settings := settingsapp.NewService(memorysettings.New())
 			if _, err := settings.UpdateAffiliateSetting(settingsintegration.AffiliateSetting{Enabled: true, CommissionRate: 20}); err != nil {
 				t.Fatalf("init affiliate setting: %v", err)
 			}
-			svc := affiliateapp.NewService(store, userstore.New(db), staticOrderReader{order}, staticProductReader{}, settings)
+			svc := affiliateapp.NewService(store, userstore.New(db), staticOrderReader{order}, staticProductReader{}, nil, settings)
 			if err := svc.HandleOrderPaid(order.ID); err != nil {
 				t.Fatalf("HandleOrderPaid: %v", err)
 			}

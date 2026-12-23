@@ -1,17 +1,18 @@
 import { ref, watch } from 'vue'
 import { syncThemeColorMeta } from './bootScreen'
 
-// 主题优先级：用户手动选择 > 系统设置 > 默认黑夜。
+// 主题优先级：用户手动选择 > 站点默认主题（未设置时跟随系统） > 默认黑夜。
 // 旧版本会把自动判断的结果写进 dujiao_theme，分不清是不是用户选的，所以换一个只在手动切换时写入的键。
 // 这段规则在 index.html 的内联脚本里也有一份，修改时要同步。
 const THEME_CHOICE_KEY = 'dujiao_theme_choice'
+const SITE_DEFAULT_KEY = 'dujiao_theme_site_default'
 const DEFAULT_THEME: Theme = 'dark'
 
 type Theme = 'light' | 'dark'
 
-const getSavedTheme = (): Theme | null => {
+const readTheme = (key: string): Theme | null => {
     try {
-        const saved = localStorage.getItem(THEME_CHOICE_KEY)
+        const saved = localStorage.getItem(key)
         return saved === 'dark' || saved === 'light' ? saved : null
     } catch {
         return null
@@ -29,9 +30,21 @@ const getSystemTheme = (): Theme | null => {
     return null
 }
 
-let hasManualChoice = getSavedTheme() !== null
+const choice = readTheme(THEME_CHOICE_KEY)
+let hasManualChoice = choice !== null
+let siteTheme = readTheme(SITE_DEFAULT_KEY)
+const theme = ref<Theme>(choice ?? siteTheme ?? getSystemTheme() ?? DEFAULT_THEME)
 
-const theme = ref<Theme>(getSavedTheme() || getSystemTheme() || DEFAULT_THEME)
+// 单独缓存站点偏好用于下一次首屏，不能覆盖访客自己的选择。
+export const initTheme = (mode: unknown) => {
+    siteTheme = mode === 'light' || mode === 'dark' ? mode : null
+    try {
+        localStorage.setItem(SITE_DEFAULT_KEY, siteTheme ?? 'system')
+    } catch {
+        // 隐私模式下仍按本次站点配置渲染。
+    }
+    if (!hasManualChoice) theme.value = siteTheme ?? getSystemTheme() ?? DEFAULT_THEME
+}
 
 const applyTheme = (newTheme: Theme) => {
     const root = document.documentElement
@@ -53,7 +66,7 @@ watch(theme, (newVal) => {
 // 没手动选过时，页面开着期间系统主题变化也跟随，和重新打开页面的结果保持一致
 try {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-        if (!hasManualChoice) theme.value = getSystemTheme() || DEFAULT_THEME
+        if (!hasManualChoice && !siteTheme) theme.value = getSystemTheme() || DEFAULT_THEME
     })
 } catch {
     // 不支持时只是不会实时跟随，打开页面时的判断不受影响

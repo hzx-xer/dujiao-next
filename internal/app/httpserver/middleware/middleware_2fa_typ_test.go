@@ -27,11 +27,20 @@ const middlewareTestSecret = "user-jwt-test-secret-typ"
 
 func setupUserMiddlewareTestRepo(t *testing.T) (usercontract.Store, *userdomain.User) {
 	t.Helper()
-	dsn := fmt.Sprintf("file:user_middleware_typ_%d?mode=memory&cache=shared", time.Now().UnixNano())
+	dsn := fmt.Sprintf("file:user_middleware_typ_%s?mode=memory&cache=shared", t.Name())
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := sqlDB.Close(); err != nil {
+			t.Errorf("close sqlite: %v", err)
+		}
+	})
 	if err := db.AutoMigrate(&userdomain.User{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

@@ -29,7 +29,7 @@ func (r affiliateWorkerOrders) GetByID(uint) (*orderdomain.Order, error) { retur
 type affiliateWorkerProducts struct{}
 
 func (affiliateWorkerProducts) ListByIDs([]uint) ([]productdomain.Product, error) {
-	return []productdomain.Product{{ID: 1, IsAffiliateEnabled: true}}, nil
+	return []productdomain.Product{{ID: 1}}, nil
 }
 
 // 支付时佣金创建失败投递的重试任务，消费后应补上佣金。
@@ -38,7 +38,7 @@ func TestAffiliateOrderPaidWorkerCreatesCommission(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open db failed: %v", err)
 	}
-	if err := db.AutoMigrate(&affiliatedomain.Profile{}, &affiliatedomain.Commission{}); err != nil {
+	if err := db.AutoMigrate(&orderdomain.Order{}, &affiliatedomain.Profile{}, &affiliatedomain.Commission{}); err != nil {
 		t.Fatalf("migrate failed: %v", err)
 	}
 	profile := affiliatedomain.Profile{UserID: 1, AffiliateCode: "WORKER1", Status: constants.AffiliateProfileStatusActive}
@@ -53,9 +53,12 @@ func TestAffiliateOrderPaidWorkerCreatesCommission(t *testing.T) {
 		ID: 42, UserID: 2, Status: constants.OrderStatusPaid, AffiliateProfileID: &profile.ID,
 		Items: []orderdomain.OrderItem{{ProductID: 1, TotalPrice: money.FromDecimal(decimal.NewFromInt(100))}},
 	}
+	if err := db.Omit("Items").Create(order).Error; err != nil {
+		t.Fatalf("seed paid order: %v", err)
+	}
 	store := affiliategormstore.New(db)
 	c := New(&container.Container{
-		AffiliateService: affiliateapp.NewService(store, nil, affiliateWorkerOrders{order}, affiliateWorkerProducts{}, settings),
+		AffiliateService: affiliateapp.NewService(store, nil, affiliateWorkerOrders{order}, affiliateWorkerProducts{}, nil, settings),
 	})
 
 	task, err := queue.NewAffiliateOrderPaidTask(queue.AffiliateOrderPaidPayload{OrderID: order.ID})

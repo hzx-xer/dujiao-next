@@ -38,6 +38,8 @@ export interface AdminProductSKU {
   manual_stock_sold: number
   auto_stock_available: number
   auto_stock_total: number
+  // 返利比例（%）：缺省/null 继承商品与全站比例，0 表示该规格不参与返利
+  affiliate_rate_percent?: string | number | null
   is_active: boolean
   sort_order: number
   created_at: string
@@ -74,7 +76,8 @@ export interface AdminProduct {
   manual_stock_locked: number
   manual_stock_sold: number
   payment_channel_ids: string
-  is_affiliate_enabled: boolean
+  // 返利比例（%）：缺省/null 继承全站比例，0 表示该商品不参与返利
+  affiliate_rate_percent?: string | number | null
   auto_stock_available: number
   auto_stock_total: number
   auto_stock_locked: number
@@ -184,10 +187,15 @@ export interface AdminOrder {
   fulfillment?: AdminFulfillment
   children?: AdminOrder[]
   payments?: AdminPayment[]
+  successful_payment_count?: number
   user_display_name?: string
   user_email?: string
   // 订单详情接口返回：退款时是否按比例冲回成本（仪表盘统计口径）
   refund_reverses_cost?: boolean
+}
+
+export type OrderDeletionTarget = Pick<AdminOrder, 'id' | 'order_no' | 'status' | 'updated_at'> & {
+  successful_payment_count: number
 }
 
 export interface AdminUserOAuthIdentity {
@@ -320,6 +328,8 @@ export interface AdminUserProductPrice {
   product_id: number
   sku_id: number
   price_amount: number | string
+  // 折扣百分比（80=八折）；>0 时 price_amount 为 0，与固定价二选一
+  discount_rate?: number | string
   created_at: string
   updated_at: string
   // 列表接口随行返回的商品/SKU 摘要，避免后台每行再单独请求商品详情
@@ -515,6 +525,7 @@ export interface AdminPayment {
   provider_ref?: string
   pay_url?: string
   qr_code?: string
+  payer_ip_check?: Record<string, unknown>
   provider_payload?: Record<string, unknown>
 }
 
@@ -1164,6 +1175,8 @@ export interface AdminResellerWithdraw {
   id: number
   reseller_id: number
   amount: number | string
+  fee_amount?: number | string
+  actual_amount?: number | string
   currency: string
   channel: string
   account: string

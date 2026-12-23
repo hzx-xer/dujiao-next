@@ -130,6 +130,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 		"languages":                              append([]string(nil), constants.SupportedLocales...),
 		constants.SettingFieldSiteCurrency:       constants.SiteCurrencyDefault,
 		constants.SettingFieldStorefrontTemplate: constants.StorefrontTemplateDefault,
+		constants.SettingFieldSiteDefaultTheme:   constants.SiteThemeDefault,
 		"contact": map[string]interface{}{
 			"telegram": "https://telegram.me/dujiaoka",
 			"whatsapp": "https://wa.me/1234567890",
@@ -141,7 +142,9 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	cacheKey := h.cache.CacheKey(tenant.ResellerID)
 
 	var cached map[string]interface{}
-	if hit, err := h.cache.GetJSON(c.Request.Context(), cacheKey, &cached); err == nil && hit {
+	// 升级后的首个请求可能命中旧缓存，缺少主题或支付偏好时重新加载。
+	hit, err := h.cache.GetJSON(c.Request.Context(), cacheKey, &cached)
+	if err == nil && hit && cached[constants.SettingFieldSiteDefaultTheme] != nil && cached[constants.SettingFieldDefaultPaymentChannelID] != nil {
 		cached["server_time"] = time.Now().UnixMilli()
 		cached["app_version"] = version.Version
 		response.Success(c, cached)

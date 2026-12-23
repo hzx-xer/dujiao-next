@@ -28,6 +28,7 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/2fa/status", Action: "GET"},
 				{Object: "/admin/ads/render/:slotCode", Action: "GET"},
 				{Object: "/admin/password", Action: "PUT"},                       // 所有管理员均可修改自己密码
+				{Object: "/admin/auth/refresh", Action: "POST"},                  // 所有管理员均可续期自己的会话
 				{Object: "/admin/ads/impression", Action: "POST"},                // 广告曝光埋点，所有管理员可触发
 				{Object: "/admin/2fa/setup", Action: "POST"},                     // 自助绑定 2FA
 				{Object: "/admin/2fa/enable", Action: "POST"},                    // 自助启用 2FA
@@ -191,6 +192,17 @@ func BuiltinRoleSeeds() []RoleSeed {
 			},
 			Immutable: true,
 		},
+		// 物理删除同时清除收款和退款记录，单独授权，避免现有客服、财务账号自动获得删除权限。
+		{
+			Role:     "order_cleanup",
+			Inherits: []string{"readonly_auditor"},
+			Policies: []Policy{
+				{Object: "/admin/orders", Action: "GET"},
+				{Object: "/admin/orders/:id", Action: "GET"},
+				{Object: "/admin/orders/batch-delete", Action: "POST"},
+			},
+			Immutable: true,
+		},
 		{
 			Role:     "finance",
 			Inherits: []string{"readonly_auditor"},
@@ -199,6 +211,8 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/payments/:id", Action: "GET"},
 				{Object: "/admin/payments/export", Action: "GET"},
 				{Object: "/admin/payment-channels", Action: "*"},
+				{Object: "/admin/payment-channels/checkout-default", Action: "GET"},
+				{Object: "/admin/payment-channels/checkout-default", Action: "PUT"},
 				{Object: "/admin/payment-channels/:id", Action: "*"},
 				{Object: "/admin/payment-channels/:id/wechatpay-public-key-test", Action: "POST"},
 				{Object: "/admin/orders", Action: "GET"},

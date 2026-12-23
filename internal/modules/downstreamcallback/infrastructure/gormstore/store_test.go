@@ -31,6 +31,12 @@ func openTestStore(t *testing.T) *Store {
 	if err := db.AutoMigrate(&downstreamdomain.OrderRef{}); err != nil {
 		t.Fatalf("migrate order refs: %v", err)
 	}
+	if err := db.Exec("CREATE TABLE orders (id INTEGER PRIMARY KEY, deleted_at datetime)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO orders (id) VALUES (1), (2), (3), (4), (8)").Error; err != nil {
+		t.Fatal(err)
+	}
 	return New(db)
 }
 

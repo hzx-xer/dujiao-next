@@ -23,8 +23,9 @@
     (function () {
       var root = document.documentElement;
       var read = function (key) { try { return localStorage.getItem(key); } catch (e) { return null; } };
-      // 主题优先级：用户手动选择 > 系统设置 > 默认黑夜。规则需与 src/utils/theme.ts 保持一致
+      // 手动选择 > 缓存的站点主题 > 系统设置 > 默认黑夜，与 src/utils/theme.ts 保持一致
       var theme = read('dujiao_theme_choice');
+      if (theme !== 'dark' && theme !== 'light') theme = read('dujiao_theme_site_default');
       if (theme !== 'dark' && theme !== 'light') {
         var prefersLight = false;
         try { prefersLight = matchMedia('(prefers-color-scheme: light)').matches; } catch (e) {}

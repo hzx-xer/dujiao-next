@@ -14,11 +14,20 @@ import (
 
 func openTestStore(t *testing.T) *Store {
 	t.Helper()
-	dsn := fmt.Sprintf("file:downstream_callback_%d?mode=memory&cache=shared", time.Now().UnixNano())
+	dsn := fmt.Sprintf("file:downstream_callback_%s?mode=memory&cache=shared", t.Name())
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := sqlDB.Close(); err != nil {
+			t.Errorf("close sqlite: %v", err)
+		}
+	})
 	if err := db.AutoMigrate(&downstreamdomain.OrderRef{}); err != nil {
 		t.Fatalf("migrate order refs: %v", err)
 	}
@@ -56,7 +65,9 @@ func TestStoreFiltersPendingAndCredentialLists(t *testing.T) {
 		{OrderID: 3, ApiCredentialID: 5, CallbackURL: "https://three.example", CallbackStatus: downstreamdomain.StatusSent},
 		{OrderID: 4, ApiCredentialID: 6, CallbackURL: "https://four.example", CallbackStatus: downstreamdomain.StatusPending},
 	}
-	for _, ref := range refs {
+	// 列表按创建时间排序，不依赖系统时钟精度。
+	for i, ref := range refs {
+		ref.CreatedAt = time.Unix(1700000000+int64(i), 0).UTC()
 		if err := store.Create(ref); err != nil {
 			t.Fatalf("create ref for order %d: %v", ref.OrderID, err)
 		}

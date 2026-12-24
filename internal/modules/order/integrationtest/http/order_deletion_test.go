@@ -33,6 +33,7 @@ import (
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
 	reconciliationdomain "github.com/dujiao-next/internal/modules/reconciliation/domain"
+	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
@@ -159,6 +160,92 @@ func TestPermanentOrderDeletion(t *testing.T) {
 	}
 }
 
+// 已完成、已退款的订单都可以删除，但不能借此抹掉分销商欠款或重置优惠券次数。
+func TestPermanentOrderDeletionKeepsDebtAndCouponUsage(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			db, c, _ := setupOrderDeletion(t, driver)
+			amount := func(n int64) money.Amount { return money.FromDecimal(decimal.NewFromInt(n)) }
+			now := time.Now().UTC().Truncate(time.Second)
+			user := &userdomain.User{Email: "deletion-accounting@example.test"}
+			require.NoError(t, db.Create(user).Error)
+			reseller := &resellerdomain.Profile{UserID: user.ID, Status: resellerdomain.ProfileStatusActive}
+			require.NoError(t, db.Create(reseller).Error)
+			coupon := &coupondomain.Coupon{Code: "LIMITED", Type: "fixed", Value: amount(1), UsageLimit: 5, PerUserLimit: 5}
+			require.NoError(t, db.Create(coupon).Error)
+			newOrder := func(no, status string, ledger ...*resellerdomain.LedgerEntry) *orderdomain.Order {
+				o := &orderdomain.Order{OrderNo: no, UserID: user.ID, Status: status, Currency: "CNY", TotalAmount: amount(200), UpdatedAt: now}
+				if status != "pending_payment" && status != "canceled" {
+					o.PaidAt = &now
+				}
+				require.NoError(t, db.Create(o).Error)
+				usage := &coupondomain.CouponUsage{OrderID: o.ID, UserID: user.ID, CouponID: coupon.ID}
+				if status == "canceled" {
+					usage.DeletedAt = &now
+				}
+				require.NoError(t, db.Create(usage).Error)
+				for i, entry := range ledger {
+					entry.OrderID, entry.ResellerID, entry.Currency = &o.ID, reseller.ID, "CNY"
+					entry.IdempotencyKey = fmt.Sprintf("%s-%d", no, i)
+					require.NoError(t, db.Create(entry).Error)
+				}
+				return o
+			}
+			profit := func(status string, n int64) *resellerdomain.LedgerEntry {
+				return &resellerdomain.LedgerEntry{Type: resellerdomain.LedgerTypeOrderProfit, Status: status, Amount: amount(n)}
+			}
+			deduct := func(status string, n int64) *resellerdomain.LedgerEntry {
+				return &resellerdomain.LedgerEntry{Type: resellerdomain.LedgerTypeRefundDeduct, Status: status, Amount: amount(-n)}
+			}
+			deleted := []*orderdomain.Order{
+				// 利润 100 已拆分提现 60，全额退款后仍欠 60。
+				newOrder("DEBT", "refunded", profit("withdrawn", 60), profit("available", 40), deduct("available", 100)),
+				newOrder("SETTLED", "refunded", profit("pending_confirm", 40), deduct("pending_confirm", 40)),
+				newOrder("WITHDRAWN", "completed", profit("withdrawn", 30)),
+				newOrder("PENDING", "pending_payment"),
+				newOrder("CANCELED", "canceled"),
+			}
+			newOrder("KEEP", "completed", profit("available", 100))
+			// 除已取消订单早已退回外，其余 5 笔各占用一次。
+			require.NoError(t, db.Model(coupon).Update("used_count", 5).Error)
+			targets := make([]ordercontract.DeleteTarget, len(deleted))
+			for i, order := range deleted {
+				targets[i] = deletionTarget(order)
+			}
+			require.NoError(t, c.OrderService.DeleteOrdersPermanently(targets))
+
+			var remaining int64
+			require.NoError(t, db.Table("orders").Count(&remaining).Error)
+			require.EqualValues(t, 1, remaining)
+			var adjustments []resellerdomain.LedgerEntry
+			require.NoError(t, db.Find(&adjustments, "type = ?", resellerdomain.LedgerTypeManualAdjust).Error)
+			require.Len(t, adjustments, 1)
+			require.Nil(t, adjustments[0].OrderID)
+			require.True(t, adjustments[0].Amount.Decimal.Equal(decimal.NewFromInt(-60)))
+			var account resellerdomain.BalanceAccount
+			require.NoError(t, db.First(&account, "reseller_id = ?", reseller.ID).Error)
+			require.True(t, account.AvailableAmountCache.Decimal.Equal(decimal.NewFromInt(40)))
+			withdraw := func(n int64) error {
+				_, err := c.ResellerAccountingWithdraw.ApplyWithdraw(reseller.ID, resellercontract.WithdrawApplyInput{
+					Amount: decimal.NewFromInt(n), Currency: "CNY", Channel: "test", Account: "test",
+				})
+				return err
+			}
+			require.ErrorIs(t, withdraw(41), resellercontract.ErrWithdrawInsufficient)
+			require.NoError(t, withdraw(40))
+
+			// 只有待付款订单退回一次。已付款订单的每人限用记录仍然有效。
+			require.NoError(t, db.First(coupon, coupon.ID).Error)
+			require.Equal(t, 4, coupon.UsedCount)
+			var usages, purged int64
+			require.NoError(t, db.Table("coupon_usages").Where("coupon_id = ? AND user_id = ? AND deleted_at IS NULL", coupon.ID, user.ID).Count(&usages).Error)
+			require.EqualValues(t, 4, usages)
+			require.NoError(t, db.Table("coupon_usages").Where("deleted_at IS NOT NULL").Count(&purged).Error)
+			require.Zero(t, purged)
+		})
+	}
+}
+
 func testOrderDeletion(t *testing.T, db *gorm.DB, c *container.Container, router http.Handler) {
 	save := func(rows ...any) {
 		t.Helper()
@@ -207,7 +294,7 @@ func testOrderDeletion(t *testing.T, db *gorm.DB, c *container.Container, router
 	pending.UserID, pending.WalletPaidAmount = user.ID, amount(15)
 	canceled := newOrder("DELETE-0003", "canceled", nil)
 	canceled.GuestEmail = "cleanup-delete@example.test"
-	keep := newOrder("KEEP-0001", "paid", nil)
+	keep := newOrder("KEEP-0001", "completed", nil)
 	keep.UserID, keep.TotalAmount = user.ID, amount(35)
 	save(paid, pending, canceled, keep)
 	paidChild := newOrder("DELETE-0001-1", "completed", &paid.ID)
@@ -391,11 +478,22 @@ func testOrderDeletion(t *testing.T, db *gorm.DB, c *container.Container, router
 		}
 		require.NoError(t, db.CreateInBatches(&children, 50).Error)
 		confirmation := fmt.Sprintf("DELETE %d", size)
-		// 勾选后最后一笔发生付款，整批必须保留，重新确认后才允许删。
+		// 勾选后最后一笔发生付款，整批必须保留。
 		last := &roots[size-1]
 		require.NoError(t, db.Model(last).Updates(map[string]any{"status": "paid", "paid_at": now}).Error)
 		post(targets, confirmation, 400)
 		count("orders", "1=1", 2*size)
+		require.NoError(t, db.First(last, last.ID).Error)
+		// 已付款但未交付完时，即使重新确认也不能删除，整批保留。
+		for _, status := range []string{"paid", "fulfilling", "partially_delivered"} {
+			require.NoError(t, db.Model(last).Update("status", status).Error)
+			require.NoError(t, db.First(last, last.ID).Error)
+			targets[size-1] = deletionTarget(last)
+			require.ErrorIs(t, c.OrderService.DeleteOrdersPermanently(targets), ordercontract.ErrDeleteUndelivered)
+			post(targets, confirmation, 400)
+			count("orders", "1=1", 2*size)
+		}
+		require.NoError(t, db.Model(last).Update("status", "partially_refunded").Error)
 		require.NoError(t, db.First(last, last.ID).Error)
 		targets[size-1] = deletionTarget(last)
 

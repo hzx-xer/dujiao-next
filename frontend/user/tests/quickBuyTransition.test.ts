@@ -25,3 +25,8 @@ test('quick buy overlay and panel animate when initially mounted as visible', ()
     )
   })
 })
+
+test('quick buy keeps the unlimited marker of auto stock for cart and checkout', () => {
+  const snapshots = [...quickBuySource.matchAll(/skuAutoStockAvailable: (\w+)\(/g)].map((match) => match[1])
+  assert.deepEqual(snapshots, ['normalizeAutoStock', 'normalizeAutoStock'])
+})

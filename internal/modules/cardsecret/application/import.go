@@ -1,11 +1,11 @@
 package application
 
 import (
+	"crypto/rand"
 	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
-	"math/rand"
 	"mime/multipart"
 	"strconv"
 	"strings"
@@ -230,7 +230,8 @@ func parseCSVSecrets(reader io.Reader) ([]string, error) {
 }
 
 func generateBatchNo() string {
-	now := time.Now().Format("20060102150405")
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-	return fmt.Sprintf("BATCH-%s-%04d", now, rng.Intn(10000))
+	// 同一时刻可能连续导入多批，随机后缀不能依赖系统时钟。
+	var suffix [8]byte
+	rand.Read(suffix[:])
+	return fmt.Sprintf("BATCH-%s-%X", time.Now().Format("20060102150405"), suffix)
 }

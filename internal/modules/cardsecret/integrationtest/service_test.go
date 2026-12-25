@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
@@ -72,7 +73,16 @@ func setupCardSecretServiceTestDB(t *testing.T) *gorm.DB {
 	); err != nil {
 		t.Fatalf("auto migrate failed: %v", err)
 	}
+	raw, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := gormdb.DB
 	gormdb.DB = db
+	t.Cleanup(func() {
+		gormdb.DB = previous
+		_ = raw.Close()
+	})
 	return db
 }
 
@@ -375,8 +385,8 @@ func TestImportCardSecretCSVKeepsDuplicatesWhenDeduplicateDisabled(t *testing.T)
 	}
 }
 
-func TestCardSecretServiceSupportsBatchTargetOperations(t *testing.T) {
-	db := setupCardSecretServiceTestDB(t)
+func setupBatchTargetProduct(t *testing.T, db *gorm.DB) (*cardsecretapp.Service, *productdomain.Product) {
+	t.Helper()
 
 	product := &productdomain.Product{
 		CategoryID:      1,
@@ -401,13 +411,41 @@ func TestCardSecretServiceSupportsBatchTargetOperations(t *testing.T) {
 		t.Fatalf("create default sku failed: %v", err)
 	}
 
-	secretRepo := cardsecretgormstore.New(db)
 	svc := NewCardSecretService(
-		secretRepo,
+		cardsecretgormstore.New(db),
 		cardsecretgormstore.NewBatch(db),
 		productgormstore.NewProductStore(db),
 		productgormstore.NewSKUStore(db),
 	)
+	return svc, product
+}
+
+func TestCardSecretBatchNumbersAtSameInstant(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := setupCardSecretServiceTestDB(t)
+		svc, product := setupBatchTargetProduct(t, db)
+		first, _, err := svc.CreateCardSecretBatch(CreateCardSecretBatchInput{
+			ProductID: product.ID, Secrets: []string{"manual"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, _, err := svc.ImportCardSecretCSV(ImportCardSecretCSVInput{
+			ProductID: product.ID, File: newCardSecretCSVFileHeader(t, "secret\nimported\n"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first.BatchNo == second.BatchNo || first.BatchNo == "" || second.BatchNo == "" {
+			t.Fatalf("expected distinct batch numbers, got %q and %q", first.BatchNo, second.BatchNo)
+		}
+	})
+}
+
+func TestCardSecretServiceSupportsBatchTargetOperations(t *testing.T) {
+	db := setupCardSecretServiceTestDB(t)
+	svc, product := setupBatchTargetProduct(t, db)
+	secretRepo := cardsecretgormstore.New(db)
 
 	batchA, created, err := svc.CreateCardSecretBatch(CreateCardSecretBatchInput{
 		ProductID: product.ID,

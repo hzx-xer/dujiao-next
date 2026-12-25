@@ -161,10 +161,9 @@ export function useProductList(options: UseProductListOptions = {}) {
       const response = await productAPI.list(params)
       products.value = response.data.data || []
       resultKeyword.value = keyword
-      if (response.data.pagination) {
-        totalPages.value = response.data.pagination.total_page || 0
-        totalCount.value = response.data.pagination.total || 0
-      }
+      const pagination = response.data.pagination
+      totalPages.value = pagination?.total_page || 0
+      totalCount.value = Number(pagination?.total ?? products.value.length)
       // 页码超出范围时回落到末页并重新加载
       if (totalPages.value > 0 && page > totalPages.value) {
         currentPage.value = totalPages.value

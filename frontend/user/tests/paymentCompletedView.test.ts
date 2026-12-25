@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const read = (relative: string) => readFileSync(fileURLToPath(new URL(`../src/${relative}`, import.meta.url)), 'utf8')
 
-const views = ['views/Payment.vue', 'templates/luna/Payment.vue', 'templates/vault/Payment.vue']
+const views = ['views/Payment.vue', 'templates/luna/Payment.vue', 'templates/vault/Payment.vue', 'templates/atelier/Payment.vue']
 
 // 已支付的订单如果落到默认视图，会在跳转详情页之前再展示一遍支付方式列表
 for (const view of views) {

@@ -333,7 +333,7 @@ func normalizeSiteTemplateMode(raw interface{}) string {
 	return "card"
 }
 
-// 站点未设置主题时保持原有的跟随系统行为。
+// 站点未设置主题时使用亮色，保留已配置的暗色或跟随系统模式。
 func normalizeSiteDefaultTheme(raw interface{}) string {
 	switch theme := normalizeSettingText(raw); theme {
 	case constants.SiteThemeLight, constants.SiteThemeDark, constants.SiteThemeSystem:
@@ -342,10 +342,10 @@ func normalizeSiteDefaultTheme(raw interface{}) string {
 	return constants.SiteThemeDefault
 }
 
-// normalizeStorefrontTemplate 归一化店面模板，允许 "classic"、"vault" 或 "luna"，默认 "classic"。
+// normalizeStorefrontTemplate 归一化店面模板，允许 "classic"、"vault"、"luna" 或 "atelier"，默认 "classic"。
 func normalizeStorefrontTemplate(raw interface{}) string {
 	switch template := normalizeSettingText(raw); template {
-	case constants.StorefrontTemplateVault, constants.StorefrontTemplateLuna:
+	case constants.StorefrontTemplateVault, constants.StorefrontTemplateLuna, constants.StorefrontTemplateAtelier:
 		return template
 	}
 	return constants.StorefrontTemplateDefault

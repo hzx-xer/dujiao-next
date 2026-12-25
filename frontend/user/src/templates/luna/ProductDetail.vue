@@ -318,7 +318,6 @@ import { Button } from '@/components/ui/button'
 import { processHtmlForDisplay } from '../../utils/content'
 import { getImageUrl } from '../../utils/image'
 import { useProductDetail } from '../../composables/useProductDetail'
-import { useAffiliateProductLink } from '../../composables/useAffiliateProductLink'
 import LunaProductMobileBar from './components/LunaProductMobileBar.vue'
 
 const { t } = useI18n()
@@ -370,16 +369,12 @@ const {
   categoryName, images,
   backToListTo,
   addToCart, buyNow, goLogin, loadProduct,
+  canShareAffiliateLink, copyAffiliateLink, affiliateRateHint,
   mobileBarShowMemberPrice, mobileBarMemberPriceDisplay,
   mobileBarShowSkuPromotionPrice, mobileBarSkuPromotionPriceDisplay,
   mobileBarShowSkuPrice, mobileBarSkuPriceDisplay,
   mobileBarShowProductPromotionPrice, mobileBarProductPromotionPriceDisplay, mobileBarProductPriceDisplay,
 } = useProductDetail({ onLoaded: () => setupMobileBarObserver() })
-
-const { canShareAffiliateLink, copyAffiliateLink, affiliateRateHint } = useAffiliateProductLink(
-  computed(() => String(product.value?.slug || '')),
-  { productId: () => Number(product.value?.id || 0), skuId: () => selectedSkuId.value },
-)
 
 // 规格按钮与主价共用专属价/会员价计算，已选规格还要反映当前数量命中的批发价。
 const skuDisplayPrice = (sku: any) => {

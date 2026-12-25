@@ -8,9 +8,11 @@ application: the Go backend, the customer storefront, and the admin panel.
 <table>
 <tr>
 <td width="180"><a href="https://niub.me"><img src="assets/partners/niub.png" alt="openmodel" width="150"></a></td>
-<td> <a href="https://niub.me">NIUB — 数字服务，一站直达(DujiaoNext自营旗舰店)</a> 正在寻找更便捷的 AI 服务、社交账号或数字礼品卡？NIUB（niub.me）专注提供多种虚拟商品与数字服务，让不同类型的数字需求都能在一个站点完成选购。
-我们重视清晰的商品信息、明确的交付方式和负责任的售后支持。每件商品的账号类型、适用地区、有效期限、使用条件与售后范围，均以对应商品页面说明为准。
-访问 NIUB，探索更多数字服务与虚拟商品。</td>
+<td> <a href="https://niub.me">NIUB — 数字服务，一站直达(DujiaoNext自营旗舰店)</a> 正在寻找更便捷的 AI 服务、社交账号或数字礼品卡？NIUB（niub.me）专注提供多种虚拟商品与数字服务，让不同类型的数字需求都能在一个站点完成选购。</td>
+</tr>
+<tr>
+<td width="180"><a href="https://t.me/okktrxbot"><img src="assets/partners/okk-bot.png" alt="openmodel" width="150"></a></td>
+<td> <a href="https://t.me/okktrxbot">OKK能量-能量租赁 · 转 USDT 省 80%+ 手续费 · 钱包出入账实时监听 · 群聊秒查地址</a> 转 USDT 前先租一笔能量，比直接消耗 TRX 更省手续费。能量谷峰计价制，采用全网智能比价，自动选择最低报价。</td>
 </tr>
 
 
@@ -144,9 +146,10 @@ placeholder, which the server rewrites on startup. Consequences for admin code:
   and prefixing again yields `/admin/admin/...`
 
 **Storefront templates.** The customer frontend ships more than one look, selected by the
-`storefront_template` site setting (`classic`, `vault`, `luna`). Template pages live in
+`storefront_template` site setting (`classic`, `vault`, `luna`, `atelier`). Template pages live in
 `src/templates/<name>/` and fall back to `src/views/` when a page has no template-specific
-version; see `src/templates/registry.ts`. Append `?template=vault` to preview one locally.
+version. See `src/templates/registry.ts`. Append `?template=atelier` to preview Prism Tech
+locally. Use `?template=reset` to return to the configured storefront.
 
 **i18n.** Both frontends and all API responses are localized — Simplified Chinese, Traditional
 Chinese, and English. Do not hard-code user-facing strings on either side.
@@ -207,6 +210,14 @@ cp config.yml.example config.yml
 ```
 
 Full instructions: https://dujiao-next.com/deploy/
+
+### Docker releases
+
+Pushing a `v*` tag builds Linux images for AMD64 and ARM64. Set the repository secrets
+`DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` to publish `dujiao-next` and its `api` alias
+under the Docker Hub account, each tagged with the release version and `latest`.
+Set the optional `DOCKERHUB_NAMESPACE` repository variable to publish under an organization.
+Without both credentials the workflow only builds the images.
 
 ## Quick Start (Develop)
 

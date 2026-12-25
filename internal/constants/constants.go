@@ -540,6 +540,7 @@ const (
 	StorefrontTemplateClassic = "classic"
 	StorefrontTemplateVault   = "vault"
 	StorefrontTemplateLuna    = "luna"
+	StorefrontTemplateAtelier = "atelier"
 	StorefrontTemplateDefault = StorefrontTemplateClassic
 )
 
@@ -548,7 +549,7 @@ const (
 	SiteThemeSystem  = "system"
 	SiteThemeLight   = "light"
 	SiteThemeDark    = "dark"
-	SiteThemeDefault = SiteThemeSystem
+	SiteThemeDefault = SiteThemeLight
 )
 
 // 站点语言常量

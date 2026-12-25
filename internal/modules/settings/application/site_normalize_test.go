@@ -74,9 +74,9 @@ func TestSiteDefaultThemeNormalized(t *testing.T) {
 		input interface{}
 		want  string
 	}{
-		{"missing", nil, constants.SiteThemeSystem},
-		{"invalid", "blue", constants.SiteThemeSystem},
-		{"non-string", 1, constants.SiteThemeSystem},
+		{"missing", nil, constants.SiteThemeLight},
+		{"invalid", "blue", constants.SiteThemeLight},
+		{"non-string", 1, constants.SiteThemeLight},
 		{"light", "light", constants.SiteThemeLight},
 		{"system", "system", constants.SiteThemeSystem},
 		{"dark", "dark", constants.SiteThemeDark},
@@ -485,6 +485,9 @@ func TestNormalizeStorefrontTemplate(t *testing.T) {
 		{constants.StorefrontTemplateVault, constants.StorefrontTemplateVault},
 		{constants.StorefrontTemplateLuna, constants.StorefrontTemplateLuna},
 		{" luna ", constants.StorefrontTemplateLuna},
+		{" vault ", constants.StorefrontTemplateVault},
+		{constants.StorefrontTemplateAtelier, constants.StorefrontTemplateAtelier},
+		{" atelier ", constants.StorefrontTemplateAtelier},
 		{"unknown", constants.StorefrontTemplateDefault},
 		{"", constants.StorefrontTemplateDefault},
 		{nil, constants.StorefrontTemplateDefault},

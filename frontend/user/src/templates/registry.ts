@@ -4,13 +4,13 @@ import { useAppStore } from '../stores/app'
  * 店面模板系统（站长全局切换 · 渐进并行迁移）
  *
  * - 当前激活模板优先级：本地预览覆盖(?template=) > 站点全局配置(storefront_template) > 上次访问时的模板 > 默认 classic
- * - classic 沿用现有 ../views/*，其余模板落在 ./<name>/*（vault、luna）；模板缺页时自动回退 classic，
+ * - classic 沿用现有 ../views/*，其余模板落在 ./<name>/*（vault、luna、atelier）；模板缺页时自动回退 classic，
  *   因此可以一页一页地把新设计搬进模板目录，旧站全程可用。
  */
 
-export type StorefrontTemplate = 'classic' | 'vault' | 'luna'
+export type StorefrontTemplate = 'classic' | 'vault' | 'luna' | 'atelier'
 
-export const STOREFRONT_TEMPLATES: StorefrontTemplate[] = ['classic', 'vault', 'luna']
+export const STOREFRONT_TEMPLATES: StorefrontTemplate[] = ['classic', 'vault', 'luna', 'atelier']
 export const DEFAULT_TEMPLATE: StorefrontTemplate = 'classic'
 
 const OVERRIDE_KEY = 'dj-storefront-template'
@@ -55,7 +55,7 @@ export const rememberTemplate = (value: unknown): void => {
 export const hasTemplateHint = (): boolean => readOverride() !== null || rememberedTemplate !== null
 
 /**
- * 预览用：URL 带 ?template=vault / ?template=luna / ?template=classic 时持久化到 localStorage，
+ * 预览用：URL 带 ?template=vault / ?template=luna / ?template=atelier / ?template=classic 时持久化到 localStorage，
  * ?template=reset 清除覆盖。站长正式切换走站点配置，不依赖此入口。
  * 在 app 挂载前调用一次即可。
  */
@@ -88,7 +88,7 @@ export const getActiveTemplate = (): StorefrontTemplate => {
 }
 
 // 非 classic 模板的页面（按需动态加载）。key 形如 './vault/Home.vue'
-const templateViews = import.meta.glob(['./vault/**/*.vue', './luna/**/*.vue'])
+const templateViews = import.meta.glob(['./vault/**/*.vue', './luna/**/*.vue', './atelier/**/*.vue'])
 
 /**
  * 模板内的页面别名：该模板下 key 页面直接复用 value 页面（同一个组件，切换路由不会重新挂载）。

@@ -2,7 +2,7 @@
   <div id="app" class="min-h-screen bg-background text-foreground flex flex-col">
     <!-- 首次访问还不知道站点用哪套模板时先不渲染外壳，等配置返回（见 shellReady） -->
     <template v-if="shellReady">
-      <!-- vault / luna 模板：自带顶栏/页脚的外壳包裹页面（控制台仍走下方分支） -->
+      <!-- vault / luna / atelier 模板：自带顶栏/页脚的外壳包裹页面（控制台仍走下方分支） -->
       <component :is="templateLayout" v-if="templateLayout && !isResellerConsole">
         <ErrorBoundary>
           <RouterView v-slot="{ Component }">
@@ -57,6 +57,7 @@ import MobileBottomNav from './components/MobileBottomNav.vue'
 const templateLayouts: Partial<Record<StorefrontTemplate, Component>> = {
   vault: defineAsyncComponent(() => import('./templates/vault/layout/VaultLayout.vue')),
   luna: defineAsyncComponent(() => import('./templates/luna/layout/LunaLayout.vue')),
+  atelier: defineAsyncComponent(() => import('./templates/atelier/layout/AtelierLayout.vue')),
 }
 
 // config 由 router.beforeEach 统一加载，无需在此重复调用

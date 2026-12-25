@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
@@ -107,6 +108,62 @@ func TestBothOrderRefundMethodsDecreaseTotalSpent(t *testing.T) {
 					t.Fatalf("rejected refund changed cumulative spending: %s", user.TotalSpent)
 				}
 			})
+		}
+	}
+}
+
+func TestWalletRefundsAtSameInstantHaveSeparateCredits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		svc, db, order := setupSpentRefund(t, 250)
+		input := refundapp.AdminRefundToWalletInput{
+			OrderID: order.ID, Amount: money.FromDecimal(decimal.NewFromInt(50)),
+		}
+		_, first, firstRecord, err := svc.AdminRefundToWallet(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refunded, second, secondRecord, err := svc.AdminRefundToWallet(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if firstRecord.ID == secondRecord.ID || first.ID == second.ID || first.Reference == second.Reference {
+			t.Errorf("refund records %d and %d have credits %q and %q", firstRecord.ID, secondRecord.ID, first.Reference, second.Reference)
+		}
+		if refunded.Status != constants.OrderStatusRefunded || refunded.RefundedAmount.String() != "100.00" {
+			t.Fatalf("order status=%s refunded=%s", refunded.Status, refunded.RefundedAmount)
+		}
+		if err := refundOrderForMode(svc, "wallet", order.ID, 1); !errors.Is(err, walletcontract.ErrRefundExceeded) {
+			t.Fatalf("excess refund: %v", err)
+		}
+		account, err := walletServiceForTest(db).GetAccount(order.UserID)
+		if err != nil || account.Balance.String() != "100.00" {
+			t.Errorf("wallet=%+v error=%v", account, err)
+		}
+		for _, model := range []any{&orderdomain.OrderRefundRecord{}, &walletdomain.Transaction{}} {
+			var count int64
+			if err := db.Model(model).Where("order_id = ?", order.ID).Count(&count).Error; err != nil || count != 2 {
+				t.Errorf("expected two %T rows, count=%d error=%v", model, count, err)
+			}
+		}
+	})
+}
+
+func TestWalletCreditFailureRollsBackRefundRecord(t *testing.T) {
+	svc, db, order := setupSpentRefund(t, 250)
+	if err := db.Callback().Create().Before("gorm:create").Register("test_fail_wallet_credit", func(tx *gorm.DB) {
+		if tx.Statement.Table == "wallet_transactions" {
+			tx.AddError(errors.New("wallet transaction insert failed"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := refundOrderForMode(svc, "wallet", order.ID, 50); !errors.Is(err, walletcontract.ErrTransactionCreateFailed) {
+		t.Fatalf("refund error: %v", err)
+	}
+	for _, model := range []any{&orderdomain.OrderRefundRecord{}, &walletdomain.Transaction{}, &walletdomain.Account{}} {
+		var count int64
+		if err := db.Model(model).Count(&count).Error; err != nil || count != 0 {
+			t.Fatalf("rollback %T: count=%d error=%v", model, count, err)
 		}
 	}
 }

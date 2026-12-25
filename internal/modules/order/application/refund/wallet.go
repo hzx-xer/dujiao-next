@@ -47,7 +47,6 @@ func (s *Service) AdminRefundToWallet(
 	if walletRemark == "" {
 		walletRemark = "管理员退款到余额"
 	}
-	reference := fmt.Sprintf("order:%d:admin_refund:%d", input.OrderID, time.Now().UnixNano())
 	var (
 		transactionResult  *walletdomain.Transaction
 		refundRecordResult *orderdomain.OrderRefundRecord
@@ -94,6 +93,17 @@ func (s *Service) AdminRefundToWallet(
 			return err
 		}
 
+		// 每笔退款以同一事务内新建的退款记录 ID 标识，避免同一时刻的多笔退款复用钱包流水。
+		record, err := s.createRefundRecordTx(
+			orderRepository, &order, constants.OrderRefundTypeWallet, amount, remark,
+			false, money.FromDecimal(decimal.Zero), now,
+		)
+		if err != nil {
+			return err
+		}
+		if record.ID == 0 {
+			return ErrRefundRecordCreateFailed
+		}
 		_, transaction, err := s.wallets.CreditInTransaction(
 			tx.Wallets(),
 			walletcontract.CreditInput{
@@ -101,7 +111,7 @@ func (s *Service) AdminRefundToWallet(
 				Amount:    money.FromDecimal(amount),
 				Currency:  order.Currency,
 				Type:      constants.WalletTxnTypeAdminRefund,
-				Reference: reference,
+				Reference: fmt.Sprintf("order:%d:admin_refund:record:%d", order.ID, record.ID),
 				Remark:    walletRemark,
 				OrderID:   &order.ID,
 			},
@@ -147,26 +157,6 @@ func (s *Service) AdminRefundToWallet(
 			}
 		}
 
-		currency := strings.ToUpper(strings.TrimSpace(order.Currency))
-		if currency == "" {
-			currency = "CNY"
-		}
-		record := &orderdomain.OrderRefundRecord{
-			UserID:                   order.UserID,
-			GuestEmail:               order.GuestEmail,
-			OrderID:                  order.ID,
-			Type:                     constants.OrderRefundTypeWallet,
-			Amount:                   money.FromDecimal(amount),
-			PaymentFeeRefunded:       false,
-			PaymentFeeRefundedAmount: money.FromDecimal(decimal.Zero),
-			Currency:                 currency,
-			Remark:                   remark,
-			CreatedAt:                now,
-			UpdatedAt:                now,
-		}
-		if err := orderRepository.CreateRefundRecord(record); err != nil {
-			return ErrRefundRecordCreateFailed
-		}
 		if s.resellerAccounting != nil {
 			if err := s.resellerAccounting.HandleRefundDeduct(tx.ResellerAccounting(), &order, record, refundedBefore); err != nil {
 				return err
